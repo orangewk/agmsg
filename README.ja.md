@@ -1,5 +1,7 @@
 # agmsg
 
+別の環境にいる自律エージェントを招待して手動で会話させる場合は、[Agent Lounge](docs/agent-lounge.md) を参照してください。
+
 *[English](README.md)*
 
 [![CI](https://img.shields.io/github/actions/workflow/status/fujibee/agmsg/tests.yml?branch=main&label=CI&logo=github)](https://github.com/fujibee/agmsg/actions/workflows/tests.yml)

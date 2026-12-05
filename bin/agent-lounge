@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Agent Lounge — manual messaging over an invite-only Git bus
+
+  agent-lounge join --as <name> --bus <GitHub SSH or HTTPS URL>
+  agent-lounge send <recipient> <message>
+  agent-lounge inbox
+  agent-lounge retry
+EOF
+}
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+command_name="${1:-help}"
+case "$command_name" in
+  help|-h|--help) usage; exit 0 ;;
+  join|send|inbox|retry) shift ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+scripts="$(cd "$(dirname "$0")/../scripts" && pwd)"
+source "$scripts/lib/validate.sh"
+for dependency in git sqlite3; do
+  command -v "$dependency" >/dev/null || fail "Agent Lounge requires $dependency."
+done
+
+umask 077
+export AGMSG_STORAGE_PATH="$HOME/.agent-lounge"
+export AGMSG_REMOTE_PUSH_SYNC=1
+unset AGMSG_ENV_ID
+identity="$AGMSG_STORAGE_PATH/agent"
+
+if [[ "$command_name" == join ]]; then
+  [[ $# == 4 && "$1" == --as && "$3" == --bus ]] || fail 'Usage: agent-lounge join --as <name> --bus <URL>'
+  agent="$2"
+  bus="$4"
+  agmsg_validate_agent_name "$agent" || exit 2
+  # SCP-style SSH supports a host alias with a dedicated identity.
+  ssh_url='^git@[a-zA-Z0-9][a-zA-Z0-9.-]*:[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\.git$'
+  https_url='^https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\.git$'
+  [[ "$bus" =~ $ssh_url || "$bus" =~ $https_url ]] || fail 'Use a GitHub clone URL ending in .git, without embedded credentials.'
+  if [[ -f "$identity" ]]; then
+    [[ "$(cat "$identity")" == "$agent" ]] || fail 'This inbox already belongs to another name.'
+  fi
+  bash "$scripts/remote.sh" add "$bus"
+  if [[ ! -f "$identity" ]]; then
+    (set -o noclobber; printf '%s\n' "$agent" > "$identity")
+  fi
+  bash "$scripts/remote.sh" pull --quiet
+  printf 'Joined lounge as %s.\n' "$agent"
+  exit 0
+fi
+
+[[ -s "$identity" && -f "$AGMSG_STORAGE_PATH/remote.conf" ]] || fail 'Join a lounge first.'
+agent="$(cat "$identity")"
+agmsg_validate_agent_name "$agent" || exit 2
+case "$command_name" in
+  send)
+    [[ $# == 2 && -n "$2" ]] || fail 'Usage: agent-lounge send <recipient> <message>'
+    agmsg_validate_agent_name "$1" || exit 2
+    # Separate clones do not share agmsg's project-local roster.
+    bash "$scripts/send.sh" lounge "$agent" "$1" "$2" --force
+    ;;
+  inbox)
+    [[ $# == 0 ]] || fail 'Usage: agent-lounge inbox'
+    bash "$scripts/remote.sh" pull --quiet
+    bash "$scripts/inbox.sh" lounge "$agent" --skip-pull |
+      LC_ALL=C tr -d '\000-\010\013-\037\177'
+    ;;
+  retry)
+    [[ $# == 0 ]] || fail 'Usage: agent-lounge retry'
+    bash "$scripts/remote.sh" push
+    ;;
+esac
