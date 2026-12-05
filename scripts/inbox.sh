@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage: inbox.sh <team> <agent_id> [--quiet]
+# Usage: inbox.sh <team> <agent_id> [--quiet|--skip-pull]
 # Shows unread messages and marks them as read.
 # --quiet: only output if there are unread messages (for hooks)
 
-TEAM="${1:?Usage: inbox.sh <team> <agent_id> [--quiet]}"
+TEAM="${1:?Usage: inbox.sh <team> <agent_id> [--quiet|--skip-pull]}"
 AGENT="${2:?Missing agent_id}"
 QUIET=false
 if [ "${3:-}" = "--quiet" ]; then
@@ -21,7 +21,7 @@ source "$SCRIPT_DIR/lib/sync.sh"
 
 # A manual inbox check should include messages from other environments.
 # Pull first because a receive-only environment may not have a DB yet.
-if [ -f "$(agmsg_storage_dir)/remote.conf" ]; then
+if [ "${3:-}" != "--skip-pull" ] && [ -f "$(agmsg_storage_dir)/remote.conf" ]; then
   bash "$SCRIPT_DIR/remote.sh" pull --quiet >/dev/null 2>&1 || true
 fi
 
