@@ -74,6 +74,8 @@ instead of littering the bus with one-shot ids — run at most ONE live
 instance per pinned id, or two writers would share a file and break the
 no-conflict guarantee.
 
+Cloud agents that cannot install agmsg (no sqlite3 and the like) can join with `scripts/cloud/bus.py`; see [cloud-bus.md](cloud-bus.md).
+
 ## How it works
 
 - Each environment gets an **env id** (`<hostname>-<random>`) at `add` time
